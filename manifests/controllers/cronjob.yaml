@@ -1,0 +1,8 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cron
+  labels:
+    name: cron
+spec:
+
