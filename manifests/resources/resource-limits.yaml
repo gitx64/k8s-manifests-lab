@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: memory-demo-2
+  namespace: mem-example
+spec:
+  containers:
+    - name: memory-stress
+      image: polinux/stress
+      imagePullPolicy: IfNotPresent
+      resources:
+        requests:
+          memory: "50Mi"
+        limits:
+          memory: "150Mi"
+      command: ["stress"]
+      args: ["--vm", "1", "--vm-bytes", "49M", "--vm-hang", "1"]

@@ -1,6 +1,6 @@
 # Kubernetes Learning & Lab Manifests
 
-This repository is a hands-on Kubernetes learning project containing declarative YAML manifests and notes for setting up a multi-node local cluster with [kind](https://kind.sigs.k8s.io/) (Kubernetes in Docker) and practicing core Kubernetes workloads, scheduling, controllers, and services.
+This repository is a hands-on Kubernetes learning project containing declarative YAML manifests and notes for setting up a multi-node local cluster with [kind](https://kind.sigs.k8s.io/) (Kubernetes in Docker) and practicing core Kubernetes workloads, scheduling, resource limits, autoscaling, cluster add-ons, and services.
 
 ## Repository Structure
 
@@ -9,21 +9,29 @@ Only tracked/non-ignored files are included below (see [`.gitignore`](.gitignore
 ```text
 .
 ├── .gitignore
+├── LICENSE
 ├── README.md
 ├── deployments.md                                      # Future homelab deployment ideas & challenges
 └── manifests/
+    ├── addons/
+    │   └── metric-server.yaml                          # Kubernetes Metrics Server (kube-system)
     ├── cluster/
-    │   ├── kind-cluster.yaml                           # Multi-node kind cluster configuration
-    │   └── kubespace-namespace.yaml                    # Custom namespace definition (kubespace)
+    │   ├── declarative-namespace.yaml                  # Custom namespace definition (kubespace)
+    │   └── kind-cluster.yaml                           # Multi-node kind cluster configuration
     ├── pods/
     │   ├── batch-init-pod.yaml                         # Pod with initContainers + ClusterIP Services
     │   └── nginx-pod.yaml                              # Standalone Nginx Pod
+    ├── resources/
+    │   └── resource-limits.yaml                        # Pod with memory requests and limits
+    ├── scaling/
+    │   └── hpa.yaml                                    # php-apache Deployment & Service for HPA testing
     ├── scheduling/
-    │   ├── redis-node-affinity-pod.yaml                # Pod with nodeAffinity rule
+    │   ├── nginx-preferred-affinity.yaml               # Pod with preferred nodeAffinity rule
+    │   ├── redis-node-affinity-pod.yaml                # Pod with required nodeAffinity rule
     │   └── redis-toleration-pod.yaml                   # Pod with GPU taint toleration
     ├── services/
-    │   ├── demo-clusterip-service.yaml                 # ClusterIP Service for env=demo workloads
-    │   └── demo-nodeport-service.yaml                  # NodePort Service exposing port 30001
+    │   ├── clusterip-service.yaml                      # ClusterIP Service for env=demo workloads
+    │   └── nodeport-service.yaml                       # NodePort Service exposing port 30001
     └── workloads/
         ├── cronjob-template.yaml                       # CronJob manifest stub (batch/v1)
         ├── nginx-deployment.yaml                       # Nginx Deployment (3 replicas)
@@ -41,10 +49,10 @@ Only tracked/non-ignored files are included below (see [`.gitignore`](.gitignore
 
 ---
 
-## 1. Multi-Node Cluster Setup & Namespaces
+## 1. Multi-Node Cluster Setup & Namespaces (`manifests/cluster/`)
 
 [`manifests/cluster/kind-cluster.yaml`](manifests/cluster/kind-cluster.yaml) defines a 3-node `kind` cluster (`kind.x-k8s.io/v1alpha4`):
-- **1 control-plane node** with `extraPortMappings` forwarding container port `30001` to host port `30001` (matching [`manifests/services/demo-nodeport-service.yaml`](manifests/services/demo-nodeport-service.yaml)).
+- **1 control-plane node** with `extraPortMappings` forwarding container port `30001` to host port `30001` (matching [`manifests/services/nodeport-service.yaml`](manifests/services/nodeport-service.yaml)).
 - **2 worker nodes**.
 
 Create the cluster:
@@ -63,16 +71,27 @@ kubectl config use-context kind-kube-lab
 kubectl get nodes
 ```
 
-Create the dedicated `kubespace` namespace using [`manifests/cluster/kubespace-namespace.yaml`](manifests/cluster/kubespace-namespace.yaml):
+Create the dedicated `kubespace` namespace using [`manifests/cluster/declarative-namespace.yaml`](manifests/cluster/declarative-namespace.yaml):
 
 ```bash
-kubectl apply -f manifests/cluster/kubespace-namespace.yaml
+kubectl apply -f manifests/cluster/declarative-namespace.yaml
 kubectl get namespaces
 ```
 
 ---
 
-## 2. Pods (`manifests/pods/`)
+## 2. Cluster Add-ons (`manifests/addons/`)
+
+- **Metrics Server** ([`manifests/addons/metric-server.yaml`](manifests/addons/metric-server.yaml)): Installs `metrics-server` (`v0.9.1`) into `kube-system` with the required `ServiceAccount`, RBAC (`ClusterRole`, `RoleBinding`, `ClusterRoleBinding`), `Service`, `Deployment`, and `APIService` (`v1beta1.metrics.k8s.io`), configured with `--kubelet-insecure-tls` for local clusters. Needed for `kubectl top` and Horizontal Pod Autoscaling.
+
+```bash
+kubectl apply -f manifests/addons/metric-server.yaml
+kubectl get deployment metrics-server -n kube-system
+```
+
+---
+
+## 3. Pods (`manifests/pods/`)
 
 ### Standalone Pod (Imperative vs. Declarative)
 
@@ -102,7 +121,7 @@ kubectl get pods,svc
 
 ---
 
-## 3. Workloads & Controllers (`manifests/workloads/`)
+## 4. Workloads & Controllers (`manifests/workloads/`)
 
 | Manifest | Kind (`apiVersion`) | Name | Replicas | Namespace | Purpose |
 | :--- | :--- | :--- | :---: | :--- | :--- |
@@ -119,16 +138,17 @@ Apply examples:
 kubectl apply -f manifests/workloads/nginx-deployment.yaml
 kubectl apply -f manifests/workloads/node-exporter-daemonset.yaml
 
-# Ensure manifests/cluster/kubespace-namespace.yaml is applied first for the namespaced deployment
+# Ensure manifests/cluster/declarative-namespace.yaml is applied first for the namespaced deployment
 kubectl apply -f manifests/workloads/nginx-kubespace-deployment.yaml
 kubectl get deployments -n kubespace
 ```
 
 ---
 
-## 4. Scheduling (`manifests/scheduling/`)
+## 5. Scheduling (`manifests/scheduling/`)
 
-- **Node Affinity** ([`manifests/scheduling/redis-node-affinity-pod.yaml`](manifests/scheduling/redis-node-affinity-pod.yaml)): Pod `redis-affinity` (`redis`, `imagePullPolicy: IfNotPresent`) requires scheduling on Linux nodes via `requiredDuringSchedulingIgnoredDuringExecution` (`kubernetes.io/os In ['linux']`).
+- **Required Node Affinity** ([`manifests/scheduling/redis-node-affinity-pod.yaml`](manifests/scheduling/redis-node-affinity-pod.yaml)): Pod `redis-affinity` (`redis`, `imagePullPolicy: IfNotPresent`) requires scheduling on Linux nodes via `requiredDuringSchedulingIgnoredDuringExecution` (`kubernetes.io/os In ['linux']`).
+- **Preferred Node Affinity** ([`manifests/scheduling/nginx-preferred-affinity.yaml`](manifests/scheduling/nginx-preferred-affinity.yaml)): Pod `redis-affinity` (`redis`, `imagePullPolicy: IfNotPresent`) defines `preferredDuringSchedulingIgnoredDuringExecution` (`kubernetes.io/os In ['linux']`).
 - **Tolerations** ([`manifests/scheduling/redis-toleration-pod.yaml`](manifests/scheduling/redis-toleration-pod.yaml)): Pod `redis-toleration` (`redis`) tolerates nodes tainted with `gpu=true:NoSchedule`.
 
 ```bash
@@ -138,22 +158,40 @@ kubectl apply -f manifests/scheduling/redis-toleration-pod.yaml
 
 ---
 
-## 5. Services (`manifests/services/`)
+## 6. Resource Management & Scaling (`manifests/resources/`, `manifests/scaling/`)
+
+- **Memory Requests & Limits** ([`manifests/resources/resource-limits.yaml`](manifests/resources/resource-limits.yaml)): Pod `memory-demo-2` in namespace `mem-example` runs `polinux/stress` (`--vm 1 --vm-bytes 49M --vm-hang 1`) with `50Mi` memory request and `150Mi` memory limit.
+
+  ```bash
+  kubectl create namespace mem-example
+  kubectl apply -f manifests/resources/resource-limits.yaml
+  ```
+
+- **Horizontal Pod Autoscaling** ([`manifests/scaling/hpa.yaml`](manifests/scaling/hpa.yaml)): Deploys the `php-apache` (`registry.k8s.io/hpa-example`) `Deployment` (CPU request `200m`, limit `500m`) and `Service` on port `80` for testing HPA alongside [`manifests/addons/metric-server.yaml`](manifests/addons/metric-server.yaml).
+
+  ```bash
+  kubectl apply -f manifests/scaling/hpa.yaml
+  kubectl autoscale deployment php-apache --cpu-percent=50 --min=1 --max=10
+  ```
+
+---
+
+## 7. Services (`manifests/services/`)
 
 Both Service manifests target pods matching `selector: env: demo` (such as `nginx-pod`, `nginx-rs`, or `nginx-deploy`) on port `80`:
 
-- **ClusterIP** ([`manifests/services/demo-clusterip-service.yaml`](manifests/services/demo-clusterip-service.yaml)): Creates internal service `clusterip-svc` (`port: 80` -> `targetPort: 80`).
-- **NodePort** ([`manifests/services/demo-nodeport-service.yaml`](manifests/services/demo-nodeport-service.yaml)): Creates `nodeport-svc` exposing `nodePort: 30001` (`port: 80` -> `targetPort: 80`). Because [`manifests/cluster/kind-cluster.yaml`](manifests/cluster/kind-cluster.yaml) maps container port `30001` to host port `30001`, the service is reachable from the host at `http://localhost:30001`.
+- **ClusterIP** ([`manifests/services/clusterip-service.yaml`](manifests/services/clusterip-service.yaml)): Creates internal service `clusterip-svc` (`port: 80` -> `targetPort: 80`).
+- **NodePort** ([`manifests/services/nodeport-service.yaml`](manifests/services/nodeport-service.yaml)): Creates `nodeport-svc` exposing `nodePort: 30001` (`port: 80` -> `targetPort: 80`). Because [`manifests/cluster/kind-cluster.yaml`](manifests/cluster/kind-cluster.yaml) maps container port `30001` to host port `30001`, the service is reachable from the host at `http://localhost:30001`.
 
 ```bash
-kubectl apply -f manifests/services/demo-clusterip-service.yaml
-kubectl apply -f manifests/services/demo-nodeport-service.yaml
+kubectl apply -f manifests/services/clusterip-service.yaml
+kubectl apply -f manifests/services/nodeport-service.yaml
 kubectl get svc
 ```
 
 ---
 
-## 6. Planned Ideas & Homelab Notes
+## 8. Planned Ideas & Homelab Notes
 
 See [`deployments.md`](deployments.md) for upcoming exploration notes, including:
 - MetalLB network load balancing in `kind`
