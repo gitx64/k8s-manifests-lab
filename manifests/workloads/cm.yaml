@@ -1,0 +1,7 @@
+apiVersion: v1
+data:
+  firstname: Astik
+  lastname: Goswami
+kind: ConfigMap
+metadata:
+  name: app-cm
