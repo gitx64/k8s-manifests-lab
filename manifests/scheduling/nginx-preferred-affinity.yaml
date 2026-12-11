@@ -13,7 +13,7 @@ spec:
     nodeAffinity:
       preferredDuringSchedulingIgnoredDuringExecution:
         - weight: 1
-          preferrence:
+          preference:
             matchExpressions:
               - key: kubernetes.io/os
                 operator: In
