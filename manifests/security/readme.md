@@ -1,2 +1,2 @@
-openssl genrsa -out adam.key 3072
-openssl req -new -key adam.key -out adam.csr -subj "/CN=adam"
+openssl genrsa -out krishna.key 3072
+openssl req -new -key krishna.key -out krishna.csr -subj "/CN=krishna"

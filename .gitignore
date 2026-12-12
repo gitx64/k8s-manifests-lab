@@ -2,4 +2,7 @@ manual-container/
 kuard/
 Dockerfile
 tasks/
+manifests/security/*.key
+manifests/security/*.crt
+manifests/security/*.csr
 
