@@ -1,5 +1,6 @@
+.vscode/
 manual-container/
-kuard/
+vehicle-app/
 Dockerfile
 tasks/
 manifests/security/*.key
