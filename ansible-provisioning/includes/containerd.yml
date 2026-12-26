@@ -1,0 +1,129 @@
+---
+
+- name: Download the containerd tarball
+  ansible.builtin.get_url:
+    url: "https://github.com/containerd/containerd/releases/download/v{{ containerd_version }}/containerd-{{ containerd_version }}-linux-{{ arch }}.tar.gz"
+    dest: "/tmp/containerd-{{ containerd_version }}-linux-{{ arch }}.tar.gz"
+    mode: "0644"
+  check_mode: false # download for real even under --check, or the extract below fails on a missing source
+  register: downloaded_containerd
+  until: downloaded_containerd is succeeded
+  retries: 3
+  delay: 5
+
+- name: Extract containerd into /usr/local (bin/containerd, bin/ctr, ...)
+  ansible.builtin.unarchive:
+    src: "/tmp/containerd-{{ containerd_version }}-linux-{{ arch }}.tar.gz"
+    dest: /usr/local
+    remote_src: true
+    creates: /usr/local/bin/containerd
+
+- name: Directory for the containerd systemd unit
+  ansible.builtin.file:
+    path: /usr/local/lib/systemd/system
+    state: directory
+    mode: "0755"
+  check_mode: false # create for real even under --check, or the unit download below fails on a fresh node
+
+- name: Install the containerd systemd unit
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/containerd/containerd/v{{ containerd_version }}/containerd.service"
+    dest: /usr/local/lib/systemd/system/containerd.service
+    mode: "0644"
+  register: downloaded_unit
+  until: downloaded_unit is succeeded
+  retries: 3
+  delay: 5
+  notify: Restart containerd
+
+- name: Check for an existing containerd config
+  ansible.builtin.stat:
+    path: /etc/containerd/config.toml
+  register: containerd_config
+
+- name: Generate the default containerd config (only if missing)
+  ansible.builtin.command:
+    cmd: containerd config default
+  register: containerd_default_config
+  changed_when: false
+  when: not containerd_config.stat.exists
+
+- name: Ensure /etc/containerd directory exists
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    mode: "0755"
+  when: not containerd_config.stat.exists
+
+- name: Write the default containerd config (only if missing)
+  ansible.builtin.copy:
+    dest: /etc/containerd/config.toml
+    content: "{{ containerd_default_config.stdout }}"
+    mode: "0644"
+  when: not containerd_config.stat.exists
+  notify: Restart containerd
+
+- name: Use the systemd cgroup driver
+  ansible.builtin.lineinfile:
+    path: /etc/containerd/config.toml
+    regexp: '^\s*SystemdCgroup\s*='
+    line: "SystemdCgroup = true"
+  # Under --check on a fresh node the copy above is only predicted, so the file is absent; skip instead of failing (real runs unaffected).
+  when: containerd_config.stat.exists or not ansible_check_mode
+  notify: Restart containerd
+
+- name: Check for the containerd systemd unit
+  ansible.builtin.stat:
+    path: /usr/local/lib/systemd/system/containerd.service
+  register: containerd_unit
+
+- name: Enable and start containerd
+  ansible.builtin.service:
+    name: containerd
+    enabled: true
+    state: started
+    daemon_reload: true
+  # Under --check on a fresh node the unit above is only predicted, so systemd cannot find it yet; skip instead of failing (real runs unaffected).
+  when: containerd_unit.stat.exists or not ansible_check_mode
+
+- name: Download runc
+  ansible.builtin.get_url:
+    url: "https://github.com/opencontainers/runc/releases/download/v{{ runc_version }}/runc.{{ arch }}"
+    dest: "/tmp/runc.{{ arch }}"
+    mode: "0644"
+  check_mode: false # download for real even under --check, or "Install runc" fails on a missing source
+  register: downloaded_runc
+  until: downloaded_runc is succeeded
+  retries: 3
+  delay: 5
+
+- name: Install runc
+  ansible.builtin.copy:
+    src: "/tmp/runc.{{ arch }}"
+    dest: /usr/local/sbin/runc
+    remote_src: true
+    mode: "0755"
+
+- name: Download the CNI plugins tarball
+  ansible.builtin.get_url:
+    url: "https://github.com/containernetworking/plugins/releases/download/v{{ cni_plugins_version }}/cni-plugins-linux-{{ arch }}-v{{ cni_plugins_version }}.tgz"
+    dest: "/tmp/cni-plugins-linux-{{ arch }}-v{{ cni_plugins_version }}.tgz"
+    mode: "0644"
+  check_mode: false # download for real even under --check, or the extract below fails on a missing source
+  register: downloaded_cni
+  until: downloaded_cni is succeeded
+  retries: 3
+  delay: 5
+
+- name: Directory for CNI binaries
+  ansible.builtin.file:
+    path: /opt/cni/bin
+    state: directory
+    mode: "0755"
+  check_mode: false # create for real even under --check, or the extract below has no destination on a fresh node
+
+- name: Extract the CNI plugins
+  ansible.builtin.unarchive:
+    src: "/tmp/cni-plugins-linux-{{ arch }}-v{{ cni_plugins_version }}.tgz"
+    dest: /opt/cni/bin
+    remote_src: true

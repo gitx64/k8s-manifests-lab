@@ -1,0 +1,26 @@
+---
+
+- name: Prepare all Kubernetes nodes (manual steps 2-8)
+  hosts: kube_nodes
+  become: true
+  tasks:
+    - include_tasks: includes/node-prep.yml
+    - include_tasks: includes/containerd.yml
+    - include_tasks: includes/kubernetes-node.yml
+  handlers:
+    - name: Restart containerd
+      ansible.builtin.service:
+        name: containerd
+        state: restarted
+
+- name: Initialise the control plane (manual steps 9-11)
+  hosts: kube_control
+  become: true
+  tasks:
+    - include_tasks: includes/control-plane.yml
+
+- name: Join the workers (manual workers paragraph)
+  hosts: kube_workers
+  become: true
+  tasks:
+    - include_tasks: includes/workers-join.yml
