@@ -1,0 +1,65 @@
+---
+
+- name: Check whether the cluster is already initialised
+  ansible.builtin.stat:
+    path: /etc/kubernetes/admin.conf
+  register: admin_conf
+
+- name: Initialise the control plane
+  ansible.builtin.command:
+    argv:
+      - kubeadm
+      - init
+      - "--pod-network-cidr={{ pod_network_cidr }}"
+      - "--apiserver-advertise-address={{ apiserver_advertise_address }}"
+      - "--node-name={{ inventory_hostname }}"
+  register: kubeadm_init_result
+  when: not admin_conf.stat.exists
+
+- name: Directory for the user's kubeconfig on the master
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    mode: "0700"
+  become: false
+
+- name: Copy admin.conf to the user's kubeconfig on the master
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    remote_src: true
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Fetch the kubeconfig to this controller
+  ansible.builtin.fetch:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ lookup('env', 'HOME') }}/.kube/config"
+    flat: true
+  when: fetch_kubeconfig
+
+- name: Apply the Calico CRDs and operator
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - "--server-side"
+      - "--force-conflicts"
+      - "-f"
+      - "{{ item }}"
+  loop:
+    - "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests/v3_projectcalico_org.yaml"
+    - "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests/tigera-operator.yaml"
+  become: false
+  changed_when: false
+
+- name: Apply the Calico custom resources (pod CIDR lives in here)
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - "-f"
+      - "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests/custom-resources.yaml"
+  become: false
+  changed_when: false
