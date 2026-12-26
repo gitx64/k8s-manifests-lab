@@ -7,12 +7,12 @@ spec:
     matchLabels:
       name: mysql
   policyTypes:
-  - Ingress
+    - Ingress
   ingress:
-  - from:
-    - podSelector:
-        matchLabels:
-          name: backend
-    ports:
-      - protocol: TCP
-        port: 3306
+    - from:
+        - podSelector:
+            matchLabels:
+              name: backend
+      ports:
+        - protocol: TCP
+          port: 3306
