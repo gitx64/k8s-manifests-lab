@@ -1,5 +1,4 @@
 ---
-
 - name: Check whether the cluster is already initialised
   ansible.builtin.stat:
     path: /etc/kubernetes/admin.conf
@@ -45,6 +44,7 @@
       - kubectl
       - apply
       - "--server-side"
+      - "--field-manager=kubectl"
       - "--force-conflicts"
       - "-f"
       - "{{ item }}"
@@ -54,12 +54,33 @@
   become: false
   changed_when: false
 
+- name: Download the Calico custom resources
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests/custom-resources.yaml"
+    dest: "/tmp/custom-resources.yaml"
+    mode: "0755"
+  check_mode: false # download for real even under --check, or the extract below fails on a missing source
+  register: downloaded_calico_cr
+  until: downloaded_calico_cr is succeeded
+  retries: 3
+  delay: 5
+
+- name: Change Pod CIDR in Calico Custom resources config
+  ansible.builtin.replace:
+    path: "/tmp/custom-resources.yaml"
+    regexp: '192\.168\.0\.0/16'
+    replace: "{{ pod_network_cidr }}"
+  when:
+    - not ansible_check_mode
+    - pod_network_cidr is defined
+
 - name: Apply the Calico custom resources (pod CIDR lives in here)
   ansible.builtin.command:
     argv:
       - kubectl
       - apply
       - "-f"
-      - "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests/custom-resources.yaml"
+      - "/tmp/custom-resources.yaml"
   become: false
   changed_when: false
+  when: downloaded_calico_cr is succeeded

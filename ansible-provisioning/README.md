@@ -2,21 +2,20 @@
 
 Automates the manual note **“Kubeadm master on Incus”** (`Technical/Incus/`
 in the vault) for 1 control-plane + 2 workers. Deliberately simple: one
-playbook, plain task files that mirror the manual steps, core modules only
-(no Galaxy collections, no roles).
+playbook, plain task files that mirror the manual steps, core modules only.
 
 ## Layout
 
-| File | What it does | Manual steps |
-|---|---|---|
-| `inventory.ini` | master/worker1/worker2, IPs, SSH user + key | — |
-| `group_vars/all.yml` | **all version pins** (K8s 1.37, containerd, runc, CNI, crictl, Calico) | — |
-| `site.yml` | 3 plays: prepare nodes → initialise master → join workers | — |
-| `includes/node-prep.yml` | swap off, modules, sysctl | 2–3 |
-| `includes/containerd.yml` | containerd + systemd unit + cgroup driver, runc, CNI | 4–6 |
-| `includes/kubernetes-node.yml` | K8s apt repo, kubelet/kubeadm/kubectl + hold, crictl | 7–8 |
-| `includes/control-plane.yml` | `kubeadm init`, kubeconfig, Calico (`kubectl apply`) | 9–11 |
-| `includes/workers-join.yml` | fresh join token from the master, then join | workers |
+| File                           | What it does                                                           |
+| ------------------------------ | ---------------------------------------------------------------------- |
+| `inventory.ini`                | master/worker1/worker2, IPs, SSH user + key                            |
+| `group_vars/all.yml`           | **all version pins** (K8s 1.37, containerd, runc, CNI, crictl, Calico) |
+| `site.yml`                     | 3 plays: prepare nodes → initialise master → join workers              |
+| `includes/node-prep.yml`       | swap off, modules, sysctl                                              |
+| `includes/containerd.yml`      | containerd + systemd unit + cgroup driver, runc, CNI                   |
+| `includes/kubernetes-node.yml` | K8s apt repo, kubelet/kubeadm/kubectl + hold, crictl                   |
+| `includes/control-plane.yml`   | `kubeadm init`, kubeconfig, Calico (`kubectl apply`)                   |
+| `includes/workers-join.yml`    | fresh join token from the master, then join                            |
 
 ## Assumes
 
