@@ -83,6 +83,8 @@ upgrades of a running cluster.
 - Full reset of a node: `sudo kubeadm reset`, then rerun the playbook
   (the guards above will re-init/re-join it).
 
+  Further calico troubleshooting including Ingress allowance of security groups: [[troubleshoot.md]]
+
 ## Notes
 
 - `ansible.cfg` sets `host_key_checking = False` because lab VMs are
